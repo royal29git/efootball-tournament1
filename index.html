@@ -143,7 +143,7 @@
       <div class="hero-main">
         <div class="eyebrow">The road to the trophy</div>
         <h2>One bracket.<br>One champion.</h2>
-        <p>Play the league on Days 1–5, record scores and qualify for the knockout stage on Days 6–7.</p>
+        <p>Play the league over four weeks, record scores and qualify for the knockout stage in week 5.</p>
       </div>
       <div class="hero-side">
         <div class="stat"><span>Players</span><strong id="player-count">11</strong></div>
@@ -169,17 +169,17 @@
         <div class="button-row"><button class="primary full" id="draw-button" type="button">🎲 Randomise tournament draw (host only)</button></div>
         <div class="button-row"><button class="quiet full" id="reset-button" type="button">Reset bracket</button></div>
         <div class="notice" id="notice" role="status" aria-live="polite"></div>
-        <p class="hint">The draw creates a balanced round-robin spread over Days 1–5. Each player meets every other player once. The knockout (Day 6 quarter-finals, Day 7 semi-finals and final) stays empty until all league fixtures are settled.</p>
+        <p class="hint">The draw creates a balanced round-robin with matchdays spaced across the first four weeks. Each player meets every other player once. The knockout (week 5) stays empty until all league fixtures are settled.</p>
       </aside>
 
       <section class="tournament-panel" aria-label="Tournament bracket">
         <div class="section-title">
-          <div><h2>1-week match schedule</h2><p id="bracket-caption">Save your player list, then randomise the matchday schedule.</p></div>
+          <div><h2>5-week match schedule</h2><p id="bracket-caption">Save your player list, then randomise the matchday schedule.</p></div>
           <span class="round-tag">League stage</span>
         </div>
-        <div class="tournament-clock" id="tournament-clock" aria-live="polite">The whole tournament lasts <strong>1 week</strong> from the random draw: league on Days 1–5, quarter-finals on Day 6, semi-finals and final on Day 7.</div>
+        <div class="tournament-clock" id="tournament-clock" aria-live="polite">The whole tournament lasts <strong>5 weeks</strong> from the random draw: league on Days 1–28, quarter-finals on Days 29–31, semi-finals on Days 32–33 and the final on Days 34–35.</div>
         <div id="matchdays" class="rounds">
-          <div class="empty-state">Your league matchdays (Days 1–5) will appear here after the random draw.</div>
+          <div class="empty-state">Your league matchdays (Days 1–28) will appear here after the random draw.</div>
         </div>
         <section class="standings" aria-label="Knockout stage">
           <div class="section-title">
@@ -210,14 +210,15 @@
         </section>
       </section>
     </div>
-    <footer><span>eFootball Tournament Hub · 1-week tournament</span><span>Matchdays are scheduled in advance · scores and rankings save in this browser.</span></footer>
+    <footer><span>eFootball Tournament Hub · 5-week tournament</span><span>Matchdays are scheduled in advance · scores and rankings save in this browser.</span></footer>
   </main>
 
   <script>
 (() => {
-  const STORAGE_KEY = 'efootball-tournament-hub-v3';
-  // One-week plan: league on Days 1–5, quarter-finals Day 6, semi-finals + final Day 7.
-  const TOTAL_DAYS = 7, LEAGUE_DAYS = 5, KO_DAYS = [6,7,7];
+  const STORAGE_KEY = 'efootball-tournament-hub-v4';
+  // Five-week plan (35 days): league Days 1–28, quarter-finals Days 29–31,
+  // semi-finals Days 32–33, final Days 34–35.
+  const TOTAL_DAYS = 35, LEAGUE_DAYS = 28, KO_RANGES = [[29,31],[32,33],[34,35]];
   const DEFAULT_PLAYERS = ['Lafleur','jabir','prince','Mr legebere','Mr barry','Dayo','David','Avid','Niyi','Micheal','SOD'];
   const $ = id => document.getElementById(id);
   let state = { players:[...DEFAULT_PLAYERS], schedule:null, results:{}, knockoutResults:{}, startedAt:null };
@@ -272,15 +273,12 @@
       rest.unshift(rest.pop());
       roster.splice(0,roster.length,fixed,...rest);
     }
-    // Spread all league rounds evenly over Days 1–5 (the knockout uses Days 6–7).
-    const dayCount=Math.min(LEAGUE_DAYS,rounds.length);
-    const base=Math.floor(rounds.length/dayCount), extra=rounds.length%dayCount, days=[];
-    let cursor=0;
-    for(let i=0;i<dayCount;i++){
-      const count=base+(i<extra?1:0), fixtures=[];
-      for(let j=0;j<count;j++) fixtures.push(...rounds[cursor++]);
-      days.push({day:i+1,fixtures});
-    }
+    // Space the league matchdays evenly across the league weeks (Days 1–28); the knockout follows in week 5.
+    const days=[];
+    rounds.forEach((fixtures,i)=>{
+      const day=1+Math.floor(i*LEAGUE_DAYS/rounds.length), last=days[days.length-1];
+      if(last&&last.day===day) last.fixtures.push(...fixtures); else days.push({day,fixtures:[...fixtures]});
+    });
     return days;
   }
   function groupMatch(id) {
@@ -350,7 +348,7 @@
   }
   function renderMatchdays() {
     const root=$('matchdays'); root.innerHTML='';
-    if(!state.schedule){root.innerHTML='<div class="empty-state">Your league matchdays (Days 1–5) will appear here after the random draw.</div>';return;}
+    if(!state.schedule){root.innerHTML='<div class="empty-state">Your league matchdays (Days 1–28) will appear here after the random draw.</div>';return;}
     const today=currentDay(); shownDay=today;
     state.schedule.filter(d=>d.day<=today).forEach(day=>{
       const section=document.createElement('section'); section.className='round';
@@ -358,10 +356,10 @@
       section.innerHTML=`<div class="round-head"><h3>Day ${day.day}</h3><span class="round-tag">${done}/${day.fixtures.length} completed</span></div>${day.fixtures.map((m,i)=>matchCard(m,false,`Day ${day.day} · Match ${i+1}`)).join('')}`;
       root.appendChild(section);
     });
-    const last=state.schedule[state.schedule.length-1].day;
-    if(today<last) {
+    const hidden=state.schedule.filter(d=>d.day>today);
+    if(hidden.length) {
       const note=document.createElement('div'); note.className='empty-state';
-      note.textContent=today+1===last?`Day ${last} fixtures unlock automatically on Day ${last}.`:`Days ${today+1}–${last} fixtures unlock automatically, one day at a time.`;
+      note.textContent=`${hidden.length} more matchday${hidden.length===1?'':'s'} to come · the next one unlocks automatically on Day ${hidden[0].day}.`;
       root.appendChild(note);
     }
   }
@@ -401,7 +399,7 @@
         const m=knockoutMatch(r,i);
         cards+=m.a&&m.b?matchCard(m,true,`${name} · Match ${i+1}`):`<article class="match"><div class="match-label">${name} · Match ${i+1}</div><div class="team-name placeholder">Awaiting player</div></article>`;
       }
-      section.innerHTML=`<div class="round-head"><h3>${name}</h3><span class="round-tag">${counts[r]} ${counts[r]===1?'match':'matches'} · Day ${KO_DAYS[r]}</span></div>${cards}`;
+      section.innerHTML=`<div class="round-head"><h3>${name}</h3><span class="round-tag">${counts[r]} ${counts[r]===1?'match':'matches'} · Days ${KO_RANGES[r][0]}–${KO_RANGES[r][1]}</span></div>${cards}`;
       root.appendChild(section);
     });
     $('knockout-caption').textContent='League stage complete · top eight qualify based on points, goal difference and goals scored.';
@@ -421,14 +419,14 @@
   }
   function updateClock() {
     if(state.schedule&&currentDay()!==shownDay) renderMatchdays();
-    if(!state.startedAt){$('tournament-clock').innerHTML='The whole tournament lasts <strong>1 week</strong> from the random draw: league on Days 1–5, quarter-finals on Day 6, semi-finals and final on Day 7.';return;}
+    if(!state.startedAt){$('tournament-clock').innerHTML='The whole tournament lasts <strong>5 weeks</strong> from the random draw: league on Days 1–28, quarter-finals on Days 29–31, semi-finals on Days 32–33 and the final on Days 34–35.';return;}
     const end=state.startedAt+TOTAL_DAYS*86400000, left=end-Date.now();
-    if(left<=0)$('tournament-clock').innerHTML='<strong>⏰ One-week deadline reached.</strong> Settle any remaining fixtures by confirming a forfeit for the absent player.';
+    if(left<=0)$('tournament-clock').innerHTML='<strong>⏰ Five-week deadline reached.</strong> Settle any remaining fixtures by confirming a forfeit for the absent player.';
     else {
       const day=Math.min(TOTAL_DAYS,Math.floor((Date.now()-state.startedAt)/86400000)+1);
-      const phase=day<=LEAGUE_DAYS?'league stage':day===KO_DAYS[0]?'quarter-finals':'semi-finals & final';
+      const phase=day<=LEAGUE_DAYS?'league stage':day<=KO_RANGES[0][1]?'quarter-finals':day<=KO_RANGES[1][1]?'semi-finals':'final';
       const d=Math.floor(left/86400000),h=Math.floor(left%86400000/3600000),m=Math.floor(left%3600000/60000);
-      $('tournament-clock').innerHTML=`<strong>1-week tournament:</strong> ${d}d ${h}h ${m}m remaining · Day ${day} of ${TOTAL_DAYS} (${phase}).`;
+      $('tournament-clock').innerHTML=`<strong>5-week tournament:</strong> ${d}d ${h}h ${m}m remaining · Week ${Math.ceil(day/7)} · Day ${day} of ${TOTAL_DAYS} (${phase}).`;
     }
   }
   function syncPlayersInput() { $('players-input').value=state.players.join('\n'); }
@@ -454,7 +452,7 @@
     if(names.length<2){$('notice').textContent='Add at least two different players before drawing.';return;}
     if(state.schedule&&!confirm('Create a new schedule? This clears all current results.'))return;
     state={players:names,schedule:makeSchedule(names),results:{},knockoutResults:{},startedAt:Date.now()};
-    persist();syncPlayersInput();render();$('notice').textContent='One-week schedule created: league on Days 1–5, knockout on Days 6–7. The knockout stays empty until every league fixture is settled.';
+    persist();syncPlayersInput();render();$('notice').textContent='Five-week schedule created: league on Days 1–28, knockout in week 5. The knockout stays empty until every league fixture is settled.';
   }
   function resetBracket() {
     if(!state.schedule){$('notice').textContent='There is no schedule to reset yet.';return;}
