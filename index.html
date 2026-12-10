@@ -149,7 +149,7 @@
         <div class="stat"><span>Players</span><strong id="player-count">11</strong></div>
         <div class="stat"><span>Matches played</span><strong id="played-count">0</strong></div>
         <div class="stat"><span>League matches left</span><strong id="remaining-count">55</strong></div>
-        <div class="stat"><span>Status</span><strong id="tournament-status" style="font-size:18px">Not drawn</strong></div>
+        <div class="stat"><span>Status</span><strong id="tournament-status" style="font-size:18px">Not started</strong></div>
       </div>
     </section>
 
@@ -166,20 +166,20 @@
           <div class="button-row"><button class="secondary" id="host-set" type="button">Set passcode</button></div>
           <p class="hint" id="host-hint"></p>
         </div>
-        <div class="button-row"><button class="primary full" id="draw-button" type="button">🎲 Randomise tournament draw (host only)</button></div>
+        <div class="button-row"><button class="primary full" id="draw-button" type="button">📅 Start tournament (host only)</button></div>
         <div class="button-row"><button class="quiet full" id="reset-button" type="button">Reset bracket</button></div>
         <div class="notice" id="notice" role="status" aria-live="polite"></div>
-        <p class="hint">The draw creates a balanced round-robin with matchdays spaced across the first four weeks. Each player meets every other player once. The knockout (week 5) stays empty until all league fixtures are settled.</p>
+        <p class="hint">Starting creates a fixed, balanced round-robin with matchdays spaced across the first four weeks. Each player meets every other player once and nothing is shuffled: the fixtures follow the order of the names in the list, so the same list always gives the same matches. The knockout (week 5) stays empty until all league fixtures are settled.</p>
       </aside>
 
       <section class="tournament-panel" aria-label="Tournament bracket">
         <div class="section-title">
-          <div><h2>5-week match schedule</h2><p id="bracket-caption">Save your player list, then randomise the matchday schedule.</p></div>
+          <div><h2>5-week match schedule</h2><p id="bracket-caption">Save your player list, then start the tournament.</p></div>
           <span class="round-tag">League stage</span>
         </div>
-        <div class="tournament-clock" id="tournament-clock" aria-live="polite">The whole tournament lasts <strong>5 weeks</strong> from the random draw: league on Days 1–28, quarter-finals on Days 29–31, semi-finals on Days 32–33 and the final on Days 34–35.</div>
+        <div class="tournament-clock" id="tournament-clock" aria-live="polite">The whole tournament lasts <strong>5 weeks</strong> from the start: league on Days 1–28, quarter-finals on Days 29–31, semi-finals on Days 32–33 and the final on Days 34–35.</div>
         <div id="matchdays" class="rounds">
-          <div class="empty-state">Your league matchdays (Days 1–28) will appear here after the random draw.</div>
+          <div class="empty-state">Your league matchdays (Days 1–28) will appear here after the tournament starts.</div>
         </div>
         <section class="standings" aria-label="Knockout stage">
           <div class="section-title">
@@ -235,11 +235,6 @@
   function esc(v) {
     return String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   }
-  function shuffle(items) {
-    const a=[...items];
-    for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}
-    return a;
-  }
   function persist() {
     try { localStorage.setItem(STORAGE_KEY,JSON.stringify(state)); $('save-status').textContent='Saved just now'; }
     catch(_) { $('save-status').textContent='Browser storage unavailable'; }
@@ -259,13 +254,14 @@
 
   // Circle scheduling: every player meets every other player once.
   function makeSchedule(names) {
-    const roster=shuffle(names);
+    const roster=[...names]; // fixed order: fixtures follow the order of the player list, no shuffling
     if(roster.length%2) roster.push(null); // bye slot only when the player count is odd
     const rounds=[];
     for(let r=0;r<roster.length-1;r++) {
       const fixtures=[];
       for(let i=0;i<roster.length/2;i++) {
-        const a=roster[i], b=roster[roster.length-1-i];
+        let a=roster[i], b=roster[roster.length-1-i];
+        if(i===0 && r%2) [a,b]=[b,a]; // alternate the fixed seat so the first-listed side is shared fairly
         if(a && b) fixtures.push({id:`g${r+1}-m${fixtures.length+1}`,a,b});
       }
       rounds.push(fixtures);
@@ -348,7 +344,7 @@
   }
   function renderMatchdays() {
     const root=$('matchdays'); root.innerHTML='';
-    if(!state.schedule){root.innerHTML='<div class="empty-state">Your league matchdays (Days 1–28) will appear here after the random draw.</div>';return;}
+    if(!state.schedule){root.innerHTML='<div class="empty-state">Your league matchdays (Days 1–28) will appear here after the tournament starts.</div>';return;}
     const today=currentDay(); shownDay=today;
     state.schedule.filter(d=>d.day<=today).forEach(day=>{
       const section=document.createElement('section'); section.className='round';
@@ -419,7 +415,7 @@
   }
   function updateClock() {
     if(state.schedule&&currentDay()!==shownDay) renderMatchdays();
-    if(!state.startedAt){$('tournament-clock').innerHTML='The whole tournament lasts <strong>5 weeks</strong> from the random draw: league on Days 1–28, quarter-finals on Days 29–31, semi-finals on Days 32–33 and the final on Days 34–35.';return;}
+    if(!state.startedAt){$('tournament-clock').innerHTML='The whole tournament lasts <strong>5 weeks</strong> from the start: league on Days 1–28, quarter-finals on Days 29–31, semi-finals on Days 32–33 and the final on Days 34–35.';return;}
     const end=state.startedAt+TOTAL_DAYS*86400000, left=end-Date.now();
     if(left<=0)$('tournament-clock').innerHTML='<strong>⏰ Five-week deadline reached.</strong> Settle any remaining fixtures by confirming a forfeit for the absent player.';
     else {
@@ -437,8 +433,8 @@
     const played=Object.keys(state.results).length;
     $('played-count').textContent=played;
     $('remaining-count').textContent=Math.max(0,(state.schedule||[]).reduce((n,d)=>n+d.fixtures.length,0)-played);
-    $('tournament-status').textContent=!state.schedule?'Not drawn':allGroupDone()?'Knockout stage':played?'In play':'Ready';
-    $('bracket-caption').textContent=state.schedule?`${state.players.length} players · ${state.schedule.length} league days · ${played} league fixtures completed.`:'Save your player list, then randomise the matchday schedule.';
+    $('tournament-status').textContent=!state.schedule?'Not started':allGroupDone()?'Knockout stage':played?'In play':'Ready';
+    $('bracket-caption').textContent=state.schedule?`${state.players.length} players · ${state.schedule.length} league days · ${played} league fixtures completed.`:'Save your player list, then start the tournament.';
   }
   function savePlayers() {
     const names=cleanNames($('players-input').value.split(/\r?\n/));
@@ -449,7 +445,7 @@
   }
   function drawTournament() {
     const names=cleanNames($('players-input').value.split(/\r?\n/));
-    if(names.length<2){$('notice').textContent='Add at least two different players before drawing.';return;}
+    if(names.length<2){$('notice').textContent='Add at least two different players before starting.';return;}
     if(state.schedule&&!confirm('Create a new schedule? This clears all current results.'))return;
     state={players:names,schedule:makeSchedule(names),results:{},knockoutResults:{},startedAt:Date.now()};
     persist();syncPlayersInput();render();$('notice').textContent='Five-week schedule created: league on Days 1–28, knockout in week 5. The knockout stays empty until every league fixture is settled.';
@@ -487,7 +483,7 @@
     persist();render();$('notice').textContent='Score saved.';
   }
 
-  // ---- Host passcode: only someone who knows it can draw, reset, or change a drawn schedule ----
+  // ---- Host passcode: only someone who knows it can start, reset, or change a drawn schedule ----
   const HOST_KEY='efootball-host-v1';
   let hostHash=null;
   try { hostHash=localStorage.getItem(HOST_KEY); } catch(_) {}
@@ -507,12 +503,12 @@
     $('host-set').textContent=hostHash?'Change passcode':'Set passcode';
     $('host-pass').placeholder=hostHash?'Enter host passcode':'Choose a passcode (4+ characters)';
     $('host-hint').textContent=hostHash
-      ?'Enter the host passcode, then press Randomise or Reset. Without it, the draw stays locked.'
-      :'No passcode yet. Choose one and press Set passcode. Until then the draw is locked.';
+      ?'Enter the host passcode, then press Start tournament or Reset. Without it, the start button stays locked.'
+      :'No passcode yet. Choose one and press Set passcode. Until then the start button is locked.';
   }
   async function checkHost() {
     const v=$('host-pass').value;
-    if(!hostHash){$('notice').textContent='Set a host passcode first. Only the host can draw.';return false;}
+    if(!hostHash){$('notice').textContent='Set a host passcode first. Only the host can start the tournament.';return false;}
     if(!v){$('notice').textContent='Enter the host passcode first.';return false;}
     if(await hashPass(v)!==hostHash){$('notice').textContent='Wrong passcode. Only the host can do this.';return false;}
     return true;
