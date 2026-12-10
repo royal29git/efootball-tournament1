@@ -141,12 +141,12 @@
       <div class="hero-main">
         <div class="eyebrow">The road to the trophy</div>
         <h2>One bracket.<br>One champion.</h2>
-        <p>Randomise the draw, play your fixtures, enter the scores and watch the knockout bracket update automatically.</p>
+        <p>Play the seven-day league schedule, record scores and qualify for the knockout stage.</p>
       </div>
       <div class="hero-side">
         <div class="stat"><span>Players</span><strong id="player-count">11</strong></div>
         <div class="stat"><span>Matches played</span><strong id="played-count">0</strong></div>
-        <div class="stat"><span>To the final</span><strong id="remaining-count">10</strong></div>
+        <div class="stat"><span>League matches left</span><strong id="remaining-count">55</strong></div>
         <div class="stat"><span>Status</span><strong id="tournament-status" style="font-size:18px">Not drawn</strong></div>
       </div>
     </section>
@@ -161,18 +161,27 @@
         <div class="button-row"><button class="primary full" id="draw-button" type="button">🎲 Randomise tournament draw</button></div>
         <div class="button-row"><button class="quiet full" id="reset-button" type="button">Reset bracket</button></div>
         <div class="notice" id="notice" role="status" aria-live="polite"></div>
-        <p class="hint">The random draw locks each player into one fixture per round. Nobody can be assigned to a second opponent in the same round. A new opponent is assigned only when the player advances to the next round.</p>
+        <p class="hint">The draw creates a balanced seven-day round-robin schedule. Each player meets every other player once. The knockout stage remains empty until all league fixtures are settled.</p>
       </aside>
 
       <section class="tournament-panel" aria-label="Tournament bracket">
         <div class="section-title">
-          <div><h2>Knockout bracket</h2><p id="bracket-caption">Save your player list, then randomise the draw.</p></div>
-          <span class="round-tag">Single elimination</span>
+          <div><h2>7-day match schedule</h2><p id="bracket-caption">Save your player list, then randomise the matchday schedule.</p></div>
+          <span class="round-tag">League stage</span>
         </div>
-        <div class="tournament-clock" id="tournament-clock" aria-live="polite">The tournament lasts <strong>7 days</strong> from the random draw. The deadline will appear here.</div>
-        <div id="rounds" class="rounds">
-          <div class="empty-state">Your fixtures will appear here after the random draw.</div>
+        <div class="tournament-clock" id="tournament-clock" aria-live="polite">The tournament lasts <strong>7 days</strong> from the random draw. Matchdays will appear here.</div>
+        <div id="matchdays" class="rounds">
+          <div class="empty-state">Your seven matchdays will appear here after the random draw.</div>
         </div>
+        <section class="standings" aria-label="Knockout stage">
+          <div class="section-title">
+            <div><h2>Knockout stage</h2><p id="knockout-caption">The knockout bracket stays empty until every matchday fixture is completed.</p></div>
+            <span class="round-tag">Top 8 qualify</span>
+          </div>
+          <div id="knockout-rounds" class="rounds">
+            <div class="empty-state">Knockout fixtures have not been generated yet.</div>
+          </div>
+        </section>
         <div class="champion" id="champion" aria-live="polite">
           <div class="trophy" aria-hidden="true">🏆</div>
           <div><small>Tournament champion</small><strong id="champion-name"></strong><span>Congratulations on winning the eFootball tournament.</span></div>
@@ -193,366 +202,277 @@
         </section>
       </section>
     </div>
-    <footer><span>eFootball Tournament Hub · Knockout mode</span><span>Fixtures lock by round · scores and rankings save in this browser.</span></footer>
+    <footer><span>eFootball Tournament Hub · 7-day tournament</span><span>Matchdays are scheduled in advance · scores and rankings save in this browser.</span></footer>
   </main>
 
   <script>
-    (() => {
-      const STORAGE_KEY = 'efootball-tournament-hub-v1';
-      const DEFAULT_PLAYERS = ['Lafleur','jabir','prince','Mr legebere','Mr barry','Dayo','David','Avid','Niyi','Micheal','SOD'];
-      const ROUND_NAMES = ['Round of 16','Quarter-finals','Semi-finals','Final'];
-      const $ = (id) => document.getElementById(id);
-      let state = { players: [...DEFAULT_PLAYERS], slots: null, results: {}, startedAt: null };
+(() => {
+  const STORAGE_KEY = 'efootball-tournament-hub-v2';
+  const DEFAULT_PLAYERS = ['Lafleur','jabir','prince','Mr legebere','Mr barry','Dayo','David','Avid','Niyi','Micheal','SOD'];
+  const $ = id => document.getElementById(id);
+  let state = { players:[...DEFAULT_PLAYERS], schedule:null, results:{}, knockoutResults:{}, startedAt:null };
 
-      function loadState() {
-        try {
-          const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
-          if (saved && Array.isArray(saved.players) && saved.results && typeof saved.results === 'object') {
-            state.players = cleanNames(saved.players);
-            state.slots = Array.isArray(saved.slots) && saved.slots.length === 16 ? saved.slots : null;
-            state.results = saved.results;
-            state.startedAt = Number.isFinite(saved.startedAt) ? saved.startedAt : (state.slots ? Date.now() : null);
-          }
-        } catch (_) { /* A fresh tournament will be used if saved data is unavailable. */ }
+  function cleanNames(names) {
+    const seen = new Set();
+    return names.map(n => String(n).trim()).filter(n => {
+      if (!n) return false;
+      const k = n.toLocaleLowerCase();
+      if (seen.has(k)) return false;
+      seen.add(k); return true;
+    });
+  }
+  function esc(v) {
+    return String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+  function shuffle(items) {
+    const a=[...items];
+    for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}
+    return a;
+  }
+  function persist() {
+    try { localStorage.setItem(STORAGE_KEY,JSON.stringify(state)); $('save-status').textContent='Saved just now'; }
+    catch(_) { $('save-status').textContent='Browser storage unavailable'; }
+  }
+  function loadState() {
+    try {
+      const s=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');
+      if(s && Array.isArray(s.players)) {
+        state.players=cleanNames(s.players);
+        state.schedule=Array.isArray(s.schedule)?s.schedule:null;
+        state.results=s.results||{};
+        state.knockoutResults=s.knockoutResults||{};
+        state.startedAt=Number.isFinite(s.startedAt)?s.startedAt:null;
       }
-      function persist() {
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-          $('save-status').textContent = 'Saved just now';
-        } catch (_) {
-          $('save-status').textContent = 'Browser storage unavailable';
-        }
+    } catch(_) {}
+  }
+
+  // Circle scheduling: every player meets every other player once.
+  function makeSchedule(names) {
+    const entrants=shuffle(names);
+    const roster=[...entrants,null];
+    const rounds=[];
+    for(let r=0;r<roster.length-1;r++) {
+      const fixtures=[];
+      for(let i=0;i<roster.length/2;i++) {
+        const a=roster[i], b=roster[roster.length-1-i];
+        if(a && b) fixtures.push({id:`g${r+1}-m${fixtures.length+1}`,a,b});
       }
-      function cleanNames(names) {
-        const seen = new Set();
-        return names.map(n => String(n).trim()).filter(n => {
-          if (!n) return false;
-          const key = n.toLocaleLowerCase();
-          if (seen.has(key)) return false;
-          seen.add(key);
-          return true;
-        });
+      rounds.push(fixtures);
+      const fixed=roster[0], rest=roster.slice(1);
+      rest.unshift(rest.pop());
+      roster.splice(0,roster.length,fixed,...rest);
+    }
+    // Spread the 11 league rounds over seven matchdays: two rounds on Days 1–4,
+    // then one round on Days 5–7.
+    const distribution=[2,2,2,2,1,1,1], days=[];
+    let cursor=0;
+    distribution.forEach((count,i)=>{
+      const fixtures=[];
+      for(let j=0;j<count;j++) fixtures.push(...rounds[cursor++]);
+      days.push({day:i+1,fixtures});
+    });
+    return days;
+  }
+  function groupMatch(id) {
+    for(const day of (state.schedule||[])) {
+      const m=day.fixtures.find(x=>x.id===id);
+      if(m) return m;
+    }
+    return null;
+  }
+  function groupPlayed(id) { return !!state.results[id]; }
+  function allGroupDone() {
+    return !!state.schedule && state.schedule.every(d=>d.fixtures.every(m=>groupPlayed(m.id)));
+  }
+  function standingsData() {
+    const rows=new Map(state.players.map(name=>[name,{name,played:0,wins:0,draws:0,losses:0,gf:0,ga:0,points:0}]));
+    for(const day of state.schedule||[]) for(const m of day.fixtures) {
+      const r=state.results[m.id]; if(!r) continue;
+      const a=rows.get(m.a), b=rows.get(m.b); if(!a||!b) continue;
+      a.played++; b.played++;
+      if(r.forfeitWinner) {
+        const winner=r.forfeitWinner==='a'?a:b, loser=r.forfeitWinner==='a'?b:a;
+        winner.wins++; winner.points+=3; loser.losses++;
+      } else {
+        a.gf+=r.aScore; a.ga+=r.bScore; b.gf+=r.bScore; b.ga+=r.aScore;
+        if(r.aScore===r.bScore){a.draws++;b.draws++;a.points++;b.points++;}
+        else if(r.aScore>r.bScore){a.wins++;a.points+=3;b.losses++;}
+        else{b.wins++;b.points+=3;a.losses++;}
       }
-      function escapeHTML(value) {
-        return String(value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+    }
+    return [...rows.values()].map(x=>({...x,gd:x.gf-x.ga}))
+      .sort((a,b)=>b.points-a.points||b.gd-a.gd||b.gf-a.gf||b.wins-a.wins||a.name.localeCompare(b.name));
+  }
+  function renderStandings() {
+    const rows=standingsData();
+    $('standings-body').innerHTML=rows.map((r,i)=>`<tr><td>${i+1}</td><td class="player-cell">${esc(r.name)}</td><td>${r.played}</td><td>${r.wins}</td><td>${r.draws}</td><td>${r.losses}</td><td>${r.gf}</td><td>${r.ga}</td><td>${r.gd>0?'+':''}${r.gd}</td><td class="points-cell">${r.points}</td></tr>`).join('');
+    $('standings-caption').textContent=`${rows.length} players · league-stage table`;
+  }
+  function matchCard(m, knockout=false, roundName='') {
+    const id=m.id, result=knockout?state.knockoutResults[id]:state.results[id];
+    const done=!!result;
+    const winner=result?(result.forfeitWinner?(result.forfeitWinner==='a'?m.a:m.b):
+      result.aScore>result.bScore?m.a:result.bScore>result.aScore?m.b:
+      result.penaltyWinner?(result.penaltyWinner==='a'?m.a:m.b):null):null;
+    const status=done?(result.forfeitWinner?'FORFEIT · completed':'Completed'):'Ready to play';
+    let form='';
+    if(!done && m.a && m.b) {
+      const tied=result && result.aScore===result.bScore;
+      form=`<form class="score-form" data-score="${id}" data-knockout="${knockout}">
+        <div><label for="${id}-a">${esc(m.a)} score</label><input id="${id}-a" name="aScore" type="number" min="0" max="99" step="1" required></div>
+        <div><label for="${id}-b">${esc(m.b)} score</label><input id="${id}-b" name="bScore" type="number" min="0" max="99" step="1" required></div>
+        ${knockout?`<div class="penalty-wrap"><label for="${id}-p">If level, penalty winner</label><select id="${id}-p" name="penaltyWinner"><option value="">Choose winner</option><option value="a">${esc(m.a)}</option><option value="b">${esc(m.b)}</option></select></div>`:''}
+        <button class="secondary" type="submit">Submit final score</button>
+      </form>
+      <form class="forfeit-form" data-forfeit="${id}" data-knockout="${knockout}">
+        <div><label for="${id}-absent">If a player does not show, select the absent player</label>
+        <select id="${id}-absent" name="absent"><option value="">Select absent player</option><option value="a">${esc(m.a)}</option><option value="b">${esc(m.b)}</option></select></div>
+        <button class="danger" type="submit">Award forfeit</button>
+      </form>`;
+    }
+    const line=(name,side)=>`<div class="team-line"><span class="team-name">${esc(name)}</span><span class="score">${done&&!result.forfeitWinner?(side==='a'?result.aScore:result.bScore):''}</span></div>`;
+    const forfeitNote=done&&result.forfeitWinner?`<div class="forfeit-note">${esc(result.absentPlayer|| (result.forfeitWinner==='a'?m.b:m.a))} forfeited. ${esc(winner)} advances.</div>`:'';
+    const extra=knockout&&done&&result.aScore===result.bScore?`<div class="forfeit-note">Penalty winner: ${esc(winner||'')}</div>`:'';
+    return `<article class="match"><div class="match-top"><span class="match-label">${esc(roundName||'Fixture')}</span><span class="status ${done?'done':''}">${status}</span></div>${line(m.a,'a')}<div class="divider"></div>${line(m.b,'b')}${form}${forfeitNote}${extra}</article>`;
+  }
+  function renderMatchdays() {
+    const root=$('matchdays'); root.innerHTML='';
+    if(!state.schedule){root.innerHTML='<div class="empty-state">Your seven matchdays will appear here after the random draw.</div>';return;}
+    state.schedule.forEach(day=>{
+      const section=document.createElement('section'); section.className='round';
+      const done=day.fixtures.filter(m=>groupPlayed(m.id)).length;
+      section.innerHTML=`<div class="round-head"><h3>Day ${day.day}</h3><span class="round-tag">${done}/${day.fixtures.length} completed</span></div>${day.fixtures.map(m=>matchCard(m,false,`Day ${day.day} · ${m.id}`)).join('')}`;
+      root.appendChild(section);
+    });
+  }
+  function knockoutWinner(round,index) {
+    const id=`k${round}-m${index}`, m=knockoutMatch(round,index);
+    if(!m.a||!m.b) return m.a||m.b||null;
+    const r=state.knockoutResults[id]; if(!r)return null;
+    if(r.forfeitWinner)return r.forfeitWinner==='a'?m.a:m.b;
+    if(r.aScore>r.bScore)return m.a;if(r.bScore>r.aScore)return m.b;
+    return r.penaltyWinner==='a'?m.a:r.penaltyWinner==='b'?m.b:null;
+  }
+  function knockoutMatch(round,index) {
+    if(round===0) {
+      const rows=standingsData().slice(0,8);
+      const pairings=[[0,7],[3,4],[1,6],[2,5]][index];
+      return {id:`k0-m${index}`,a:rows[pairings[0]]?.name||null,b:rows[pairings[1]]?.name||null};
+    }
+    return {id:`k${round}-m${index}`,a:knockoutWinner(round-1,index*2),b:knockoutWinner(round-1,index*2+1)};
+  }
+  function renderKnockout() {
+    const root=$('knockout-rounds');
+    if(!allGroupDone()) {
+      $('champion').classList.remove('show');
+      $('champion-name').textContent='';
+      root.innerHTML='<div class="empty-state">Knockout fixtures will appear here only after all seven-day league fixtures are completed or awarded by forfeit.</div>';
+      $('knockout-caption').textContent='Waiting for all league-stage results.';
+      return;
+    }
+    const rows=standingsData();
+    if(rows.length<2){root.innerHTML='<div class="empty-state">At least two players are needed for the knockout stage.</div>';return;}
+    const names=['Quarter-finals','Semi-finals','Final'];
+    const counts=[4,2,1]; root.innerHTML='';
+    names.forEach((name,r)=>{
+      const section=document.createElement('section');section.className='round';
+      let cards='';
+      for(let i=0;i<counts[r];i++){
+        const m=knockoutMatch(r,i);
+        cards+=m.a&&m.b?matchCard(m,true,`${name} · Match ${i+1}`):`<article class="match"><div class="match-label">${name} · Match ${i+1}</div><div class="team-name placeholder">Awaiting player</div></article>`;
       }
-      function shuffle(items) {
-        const out = [...items];
-        for (let i = out.length - 1; i > 0; i--) {
-          const j = Math.floor(Math.random() * (i + 1));
-          [out[i], out[j]] = [out[j], out[i]];
-        }
-        return out;
-      }
-      function matchId(round, index) { return `r${round}-m${index}`; }
-      function getMatch(round, index) {
-        let a, b;
-        if (round === 0) {
-          a = state.slots[index * 2] || null;
-          b = state.slots[index * 2 + 1] || null;
-        } else {
-          a = getWinner(round - 1, index * 2);
-          b = getWinner(round - 1, index * 2 + 1);
-        }
-        const result = state.results[matchId(round, index)] || null;
-        return { a, b, result };
-      }
-      function getWinner(round, index) {
-        const m = getMatch(round, index);
-        if (m.a && !m.b) return m.a;
-        if (!m.a && m.b) return m.b;
-        if (!m.a || !m.b || !m.result) return null;
-        if (m.result.forfeitWinner === 'a') return m.a;
-        if (m.result.forfeitWinner === 'b') return m.b;
-        if (m.result.aScore > m.result.bScore) return m.a;
-        if (m.result.bScore > m.result.aScore) return m.b;
-        if (m.result.penaltyWinner === 'a') return m.a;
-        if (m.result.penaltyWinner === 'b') return m.b;
-        return null;
-      }
-      function isPlayed(m) {
-        return !!(m.a && m.b && m.result && (m.result.forfeitWinner || m.result.aScore !== m.result.bScore || m.result.penaltyWinner));
-      }
-      function renderMatch(round, index) {
-        const m = getMatch(round, index);
-        const id = matchId(round, index);
-        const winner = getWinner(round, index);
-        const bye = (m.a && !m.b) || (!m.a && m.b);
-        const played = isPlayed(m);
-        let status = 'Waiting';
-        let statusClass = '';
-        if (bye) { status = 'BYE · advanced'; statusClass = 'bye'; }
-        else if (played && m.result.forfeitWinner) { status = 'FORFEIT · completed'; statusClass = 'done'; }
-        else if (played) { status = 'Completed'; statusClass = 'done'; }
-        else if (m.a && m.b) status = 'Ready to play';
-        const team = (name, side) => {
-          const has = !!name;
-          const score = played ? (side === 'a' ? m.result.aScore : m.result.bScore) : '';
-          const winnerClass = played && winner === name ? ' style="color:var(--lime)"' : '';
-          return `<div class="team-line"><span class="team-name ${has ? '' : 'placeholder'}"${winnerClass}>${has ? escapeHTML(name) : 'Awaiting player'}</span><span class="score">${score}</span></div>`;
-        };
-        let form = '';
-        if (m.a && m.b && !played) {
-          const aVal = m.result ? m.result.aScore : '';
-          const bVal = m.result ? m.result.bScore : '';
-          const tied = m.result && m.result.aScore === m.result.bScore;
-          const penaltyVal = m.result?.penaltyWinner || '';
-          form = `<form class="score-form" data-match="${id}">
-            <div><label for="${id}-a">${escapeHTML(m.a)} score</label><input id="${id}-a" name="aScore" type="number" min="0" max="99" step="1" inputmode="numeric" value="${aVal}" required></div>
-            <div><label for="${id}-b">${escapeHTML(m.b)} score</label><input id="${id}-b" name="bScore" type="number" min="0" max="99" step="1" inputmode="numeric" value="${bVal}" required></div>
-            <div class="penalty-wrap ${tied ? 'show' : ''}"><label for="${id}-penalty">Match is level — who won on penalties?</label><select id="${id}-penalty" name="penaltyWinner"><option value="">Choose winner</option><option value="a" ${penaltyVal === 'a' ? 'selected' : ''}>${escapeHTML(m.a)}</option><option value="b" ${penaltyVal === 'b' ? 'selected' : ''}>${escapeHTML(m.b)}</option></select></div>
-            <button class="secondary" type="submit">${played ? 'Update final score' : 'Submit final score'}</button>
-          </form>`;
-        }
-        let forfeit = '';
-        if (m.a && m.b && !played) {
-          forfeit = `<form class="forfeit-form" data-forfeit="${id}"><div><label for="${id}-absent">If a player does not show, select the absent player</label><select id="${id}-absent" name="absent"><option value="">Select absent player</option><option value="a">${escapeHTML(m.a)}</option><option value="b">${escapeHTML(m.b)}</option></select></div><button class="danger" type="submit">Award forfeit</button></form>`;
-        }
-        if (played && m.result.forfeitWinner) {
-          const absent = m.result.forfeitWinner === 'a' ? m.b : m.a;
-          forfeit = `<div class="forfeit-note">${escapeHTML(absent)} did not attend. ${escapeHTML(winner)} advances by forfeit.</div>`;
-        }
-        return `<article class="match"><div class="match-top"><span class="match-label">Match ${index + 1}</span><span class="status ${statusClass}">${status}</span></div>${team(m.a,'a')}<div class="divider"></div>${team(m.b,'b')}${form}${forfeit}</article>`;
-      }
-      function buildStandings() {
-        const rows = new Map(state.players.map(name => [name, {
-          name, played: 0, wins: 0, draws: 0, losses: 0,
-          goalsFor: 0, goalsAgainst: 0, points: 0
-        }]));
-        if (state.slots) {
-          for (let round = 0; round < ROUND_NAMES.length; round++) {
-            const matchCount = 8 / Math.pow(2, round);
-            for (let index = 0; index < matchCount; index++) {
-              const match = getMatch(round, index);
-              if (!isPlayed(match)) continue;
-              const a = rows.get(match.a), b = rows.get(match.b);
-              if (!a || !b) continue;
-              a.played++; b.played++;
-              if (match.result.forfeitWinner) {
-                if (match.result.forfeitWinner === 'a') { a.wins++; a.points += 3; b.losses++; }
-                else { b.wins++; b.points += 3; a.losses++; }
-                continue;
-              }
-              const aScore = match.result.aScore;
-              const bScore = match.result.bScore;
-              a.goalsFor += aScore; a.goalsAgainst += bScore;
-              b.goalsFor += bScore; b.goalsAgainst += aScore;
-              if (aScore === bScore) {
-                // A regulation-time draw earns one point each. In knockout
-                // rounds, penalties decide who advances, not the league points.
-                a.draws++; b.draws++; a.points++; b.points++;
-              } else if (aScore > bScore) {
-                a.wins++; a.points += 3; b.losses++;
-              } else {
-                b.wins++; b.points += 3; a.losses++;
-              }
-            }
-          }
-        }
-        return [...rows.values()].map(row => ({ ...row, goalDifference: row.goalsFor - row.goalsAgainst }))
-          .sort((a, b) => b.points - a.points || b.goalDifference - a.goalDifference || b.goalsFor - a.goalsFor || b.wins - a.wins || a.name.localeCompare(b.name));
-      }
-      function renderStandings() {
-        const standings = buildStandings();
-        $('standings-body').innerHTML = standings.map((row, index) => `
-          <tr>
-            <td>${index + 1}</td>
-            <td class="player-cell">${escapeHTML(row.name)}</td>
-            <td>${row.played}</td><td>${row.wins}</td><td>${row.draws}</td><td>${row.losses}</td>
-            <td>${row.goalsFor}</td><td>${row.goalsAgainst}</td><td>${row.goalDifference > 0 ? '+' : ''}${row.goalDifference}</td>
-            <td class="points-cell">${row.points}</td>
-          </tr>`).join('');
-        $('standings-caption').textContent = `${standings.length} player${standings.length === 1 ? '' : 's'} · points, goal difference, goals for`;
-      }
-      function render() {
-        $('players-input').value = state.players.join('\n');
-        $('player-count').textContent = state.players.length;
-        $('roster-caption').textContent = `${state.players.length} entrant${state.players.length === 1 ? '' : 's'}`;
-        $('rounds').innerHTML = '';
-        const allMatches = [];
-        let playedCount = 0;
-        if (state.slots) {
-          ROUND_NAMES.forEach((name, round) => {
-            const count = 8 / Math.pow(2, round);
-            let matchesHTML = '';
-            for (let i = 0; i < count; i++) {
-              const match = getMatch(round, i);
-              if (isPlayed(match)) playedCount++;
-              allMatches.push({ round, index: i, match });
-              matchesHTML += renderMatch(round, i);
-            }
-            const section = document.createElement('section');
-            section.className = 'round';
-            section.innerHTML = `<div class="round-head"><h3>${name}</h3><span class="round-tag">${count} ${count === 1 ? 'match' : 'matches'}</span></div>${matchesHTML}`;
-            $('rounds').appendChild(section);
-          });
-          $('bracket-caption').textContent = `${state.players.length} players · random draw complete · enter scores or award a no-show forfeit.`;
-          updateTournamentClock();
-        } else {
-          $('rounds').innerHTML = '<div class="empty-state">Your fixtures will appear here after the random draw.</div>';
-          $('bracket-caption').textContent = 'Save your player list, then randomise the draw.';
-          $('tournament-clock').innerHTML = 'The tournament lasts <strong>7 days</strong> from the random draw. The deadline will appear here.';
-        }
-        const finalWinner = state.slots ? getWinner(3, 0) : null;
-        $('champion').classList.toggle('show', !!finalWinner);
-        $('champion-name').textContent = finalWinner || '';
-        const totalPossible = Math.max(0, state.players.length - 1);
-        $('played-count').textContent = playedCount;
-        $('remaining-count').textContent = Math.max(0, totalPossible - playedCount);
-        $('tournament-status').textContent = !state.slots ? 'Not drawn' : finalWinner ? 'Complete' : playedCount ? 'In play' : 'Ready';
-        $('tournament-status').style.fontSize = '18px';
-        renderStandings();
-        const completed = allMatches.filter(x => isPlayed(x.match));
-        $('results-caption').textContent = completed.length ? `${completed.length} result${completed.length === 1 ? '' : 's'}` : 'No matches yet';
-        $('results-list').innerHTML = completed.length ? completed.map(({round,index,match}) => {
-          if (match.result.forfeitWinner) {
-            const winnerName = match.result.forfeitWinner === 'a' ? match.a : match.b;
-            const absentName = match.result.forfeitWinner === 'a' ? match.b : match.a;
-            return `<div class="result-row"><span>${escapeHTML(match.a)} vs ${escapeHTML(match.b)} <span class="subtle">· ${ROUND_NAMES[round]}</span></span><strong>${escapeHTML(winnerName)} W/O</strong></div>`;
-          }
-          const a = match.result.aScore, b = match.result.bScore;
-          const penalty = a === b ? ` · pens: ${match.result.penaltyWinner === 'a' ? escapeHTML(match.a) : escapeHTML(match.b)}` : '';
-          return `<div class="result-row"><span>${escapeHTML(match.a)} vs ${escapeHTML(match.b)} <span class="subtle">· ${ROUND_NAMES[round]}</span></span><strong>${a} - ${b}${penalty}</strong></div>`;
-        }).join('') : '<div class="subtle">Results will appear here as you enter scores.</div>';
-      }
-      function savePlayers() {
-        const names = cleanNames($('players-input').value.split(/\r?\n/));
-        if (names.length < 2) {
-          $('notice').textContent = 'Add at least two different players to create a tournament.';
-          return;
-        }
-        if (state.slots && !confirm('Changing the player list will clear the current bracket and all match results. Continue?')) return;
-        state.players = names;
-        state.slots = null;
-        state.results = {};
-        state.startedAt = null;
-        persist(); render();
-        $('notice').textContent = `${names.length} players saved. Randomise the draw when you are ready.`;
-      }
-      function drawTournament() {
-        const typedNames = cleanNames($('players-input').value.split(/\r?\n/));
-        if (typedNames.length < 2) {
-          $('notice').textContent = 'Add at least two different players before drawing the tournament.';
-          return;
-        }
-        if (state.slots && !confirm('Create a new random draw? This will clear all current match results.')) return;
-        state.players = typedNames;
-        const entrants = shuffle(typedNames);
-        const fullMatches = Math.max(0, entrants.length - 8);
-        const byeMatches = Math.min(entrants.length, 8) - fullMatches;
-        const emptyMatches = 8 - fullMatches - byeMatches;
-        const matchTypes = shuffle([
-          ...Array(fullMatches).fill('full'),
-          ...Array(byeMatches).fill('bye'),
-          ...Array(emptyMatches).fill('empty')
-        ]);
-        const slots = [];
-        let cursor = 0;
-        matchTypes.forEach(type => {
-          if (type === 'full') {
-            const pair = [entrants[cursor++], entrants[cursor++]];
-            slots.push(...(Math.random() < 0.5 ? pair : pair.reverse()));
-          } else if (type === 'bye') {
-            const pair = [entrants[cursor++], null];
-            slots.push(...(Math.random() < 0.5 ? pair : pair.reverse()));
-          } else {
-            slots.push(null, null);
-          }
-        });
-        state.slots = slots;
-        state.results = {};
-        state.startedAt = Date.now();
-        persist(); render();
-        $('notice').textContent = `Draw complete: ${typedNames.length} entrants placed. Fixtures are locked for this round; each player appears in one match only.`;
-      }
-      function resetBracket() {
-        if (!state.slots) { $('notice').textContent = 'There is no bracket to reset yet.'; return; }
-        if (!confirm('Reset the bracket and remove all match results? Your player list will be kept.')) return;
-        state.slots = null; state.results = {}; state.startedAt = null;
-        persist(); render();
-        $('notice').textContent = 'Bracket reset. Your player list is still saved.';
-      }
-      function updateTournamentClock() {
-        if (!state.startedAt) return;
-        const deadline = state.startedAt + 7 * 24 * 60 * 60 * 1000;
-        const remaining = deadline - Date.now();
-        const deadlineText = new Date(deadline).toLocaleString();
-        if (remaining <= 0) {
-          $('tournament-clock').innerHTML = `<strong>⏰ Tournament deadline reached.</strong> Any remaining unplayed matches should be settled by awarding a forfeit to the player who attended.`;
-        } else {
-          const days = Math.floor(remaining / 86400000);
-          const hours = Math.floor((remaining % 86400000) / 3600000);
-          const minutes = Math.floor((remaining % 3600000) / 60000);
-          $('tournament-clock').innerHTML = `<strong>7-day tournament:</strong> ${days}d ${hours}h ${minutes}m remaining · Deadline: ${escapeHTML(deadlineText)}. If someone does not show for their match, the organiser can award a forfeit to their opponent.`;
-        }
-      }
-      function clearLaterResults(round) {
-        Object.keys(state.results).forEach(key => {
-          const matchRound = Number(key.match(/^r(\d+)-/ )?.[1]);
-          if (Number.isFinite(matchRound) && matchRound > round) delete state.results[key];
-        });
-      }
-      $('save-players').addEventListener('click', savePlayers);
-      $('draw-button').addEventListener('click', drawTournament);
-      $('reset-button').addEventListener('click', resetBracket);
-      $('rounds').addEventListener('input', (event) => {
-        const form = event.target.closest('.score-form');
-        if (!form) return;
-        const a = form.elements.aScore.value;
-        const b = form.elements.bScore.value;
-        const wrap = form.querySelector('.penalty-wrap');
-        wrap.classList.toggle('show', a !== '' && b !== '' && Number(a) === Number(b));
-      });
-      $('rounds').addEventListener('submit', (event) => {
-        const form = event.target.closest('.forfeit-form');
-        if (!form) return;
-        event.preventDefault();
-        const absent = form.elements.absent.value;
-        if (!absent) { $('notice').textContent = 'Select which player did not attend.'; return; }
-        const id = form.dataset.forfeit;
-        const round = Number(id.match(/^r(\d+)/)[1]);
-        const m = getMatch(round, Number(id.match(/-m(\d+)/)[1]));
-        if (!m.a || !m.b || isPlayed(m)) return;
-        const winner = absent === 'a' ? 'b' : 'a';
-        const winnerName = winner === 'a' ? m.a : m.b;
-        const absentName = absent === 'a' ? m.a : m.b;
-        if (!confirm(`Confirm ${absentName} did not attend and award the match to ${winnerName}?`)) return;
-        clearLaterResults(round);
-        state.results[id] = { forfeitWinner: winner, absentPlayer: absentName };
-        persist(); render();
-        $('notice').textContent = `${winnerName} advances by forfeit. Rankings updated.`;
-      });
-      $('rounds').addEventListener('submit', (event) => {
-        const form = event.target.closest('.score-form');
-        if (!form) return;
-        event.preventDefault();
-        const aRaw = form.elements.aScore.value;
-        const bRaw = form.elements.bScore.value;
-        const a = Number(aRaw), b = Number(bRaw);
-        if (aRaw === '' || bRaw === '' || !Number.isInteger(a) || !Number.isInteger(b) || a < 0 || b < 0 || a > 99 || b > 99) {
-          $('notice').textContent = 'Enter whole-number scores from 0 to 99.';
-          return;
-        }
-        const id = form.dataset.match;
-        const round = Number(id.match(/^r(\d+)/)[1]);
-        const penalty = form.elements.penaltyWinner.value;
-        if (a === b && !penalty) {
-          $('notice').textContent = 'The score is level. Select who won on penalties before saving.';
-          form.querySelector('.penalty-wrap').classList.add('show');
-          return;
-        }
-        const previous = state.results[id];
-        const same = previous && previous.aScore === a && previous.bScore === b && (previous.penaltyWinner || '') === (a === b ? penalty : '');
-        if (!same) clearLaterResults(round);
-        state.results[id] = { aScore: a, bScore: b, penaltyWinner: a === b ? penalty : null };
-        persist(); render();
-        $('notice').textContent = same ? 'Final score saved.' : 'Final score saved — rankings updated and the next-round fixtures refreshed automatically.';
-      });
-      loadState();
-      render();
-      updateTournamentClock();
-      setInterval(updateTournamentClock, 60000);
-    })();
-  </script>
+      section.innerHTML=`<div class="round-head"><h3>${name}</h3><span class="round-tag">${counts[r]} matches</span></div>${cards}`;
+      root.appendChild(section);
+    });
+    $('knockout-caption').textContent='League stage complete · top eight qualify based on points, goal difference and goals scored.';
+    const champ=knockoutWinner(2,0);
+    $('champion').classList.toggle('show',!!champ);
+    $('champion-name').textContent=champ||'';
+  }
+  function renderResults() {
+    const items=[];
+    for(const d of state.schedule||[]) for(const m of d.fixtures) {
+      const r=state.results[m.id]; if(!r)continue;
+      items.push(r.forfeitWinner?`<div class="result-row"><span>${esc(m.a)} vs ${esc(m.b)} · Day ${d.day}</span><strong>${esc(r.forfeitWinner==='a'?m.a:m.b)} W/O</strong></div>`:
+        `<div class="result-row"><span>${esc(m.a)} vs ${esc(m.b)} · Day ${d.day}</span><strong>${r.aScore} - ${r.bScore}</strong></div>`);
+    }
+    $('results-caption').textContent=items.length?`${items.length} league results`:'No matches yet';
+    $('results-list').innerHTML=items.join('')||'<div class="subtle">Results will appear here as you enter scores.</div>';
+  }
+  function updateClock() {
+    if(!state.startedAt){$('tournament-clock').innerHTML='The tournament lasts <strong>7 days</strong> from the random draw. Matchdays will appear here.';return;}
+    const end=state.startedAt+7*86400000, left=end-Date.now();
+    if(left<=0)$('tournament-clock').innerHTML='<strong>⏰ Seven-day deadline reached.</strong> Settle any remaining fixtures by confirming a forfeit for the absent player.';
+    else {
+      const d=Math.floor(left/86400000),h=Math.floor(left%86400000/3600000),m=Math.floor(left%3600000/60000);
+      $('tournament-clock').innerHTML=`<strong>7-day tournament:</strong> ${d}d ${h}h ${m}m remaining · Day ${Math.min(7,Math.floor((Date.now()-state.startedAt)/86400000)+1)} of 7.`;
+    }
+  }
+  function render() {
+    $('players-input').value=state.players.join('\n');
+    $('player-count').textContent=state.players.length;
+    $('roster-caption').textContent=`${state.players.length} entrants`;
+    renderMatchdays(); renderKnockout(); renderStandings(); renderResults(); updateClock();
+    const played=Object.keys(state.results).length;
+    $('played-count').textContent=played;
+    $('remaining-count').textContent=Math.max(0,(state.schedule||[]).reduce((n,d)=>n+d.fixtures.length,0)-played);
+    $('tournament-status').textContent=!state.schedule?'Not drawn':allGroupDone()?'Knockout stage':played?'In play':'Ready';
+    $('bracket-caption').textContent=state.schedule?`${state.players.length} players · 7 matchdays · ${played} league fixtures completed.`:'Save your player list, then randomise the matchday schedule.';
+  }
+  function savePlayers() {
+    const names=cleanNames($('players-input').value.split(/\r?\n/));
+    if(names.length<2){$('notice').textContent='Add at least two different players.';return;}
+    if(state.schedule&&!confirm('Changing the player list clears the schedule and all results. Continue?'))return;
+    state={players:names,schedule:null,results:{},knockoutResults:{},startedAt:null};persist();render();
+    $('notice').textContent=`${names.length} players saved.`;
+  }
+  function drawTournament() {
+    const names=cleanNames($('players-input').value.split(/\r?\n/));
+    if(names.length<2){$('notice').textContent='Add at least two different players before drawing.';return;}
+    if(state.schedule&&!confirm('Create a new schedule? This clears all current results.'))return;
+    state={players:names,schedule:makeSchedule(names),results:{},knockoutResults:{},startedAt:Date.now()};
+    persist();render();$('notice').textContent='Seven-day schedule created. The knockout stage will stay empty until every league fixture is settled.';
+  }
+  function resetBracket() {
+    if(!state.schedule){$('notice').textContent='There is no schedule to reset yet.';return;}
+    if(!confirm('Reset the schedule and remove all results? Your player list will be kept.'))return;
+    state.schedule=null;state.results={};state.knockoutResults={};state.startedAt=null;persist();render();
+    $('notice').textContent='Schedule reset. Your player list is still saved.';
+  }
+  function handleSubmit(event) {
+    const ff=event.target.closest('.forfeit-form');
+    if(ff) {
+      event.preventDefault();
+      const absent=ff.elements.absent.value;if(!absent){$('notice').textContent='Select which player did not attend.';return;}
+      const id=ff.dataset.forfeit, ko=ff.dataset.knockout==='true';
+      const m=ko?(()=>{const [r,i]=id.match(/^k(\d+)-m(\d+)$/).slice(1).map(Number);return knockoutMatch(r,i);})():groupMatch(id);
+      if(!m||!m.a||!m.b)return;
+      if(!confirm(`Confirm ${absent==='a'?m.a:m.b} did not attend and award the match to their opponent?`))return;
+      const winner=absent==='a'?'b':'a';
+      if(ko)state.knockoutResults[id]={forfeitWinner:winner,absentPlayer:absent==='a'?m.a:m.b};
+      else state.results[id]={forfeitWinner:winner,absentPlayer:absent==='a'?m.a:m.b};
+      persist();render();$('notice').textContent='Forfeit recorded.';
+      return;
+    }
+    const form=event.target.closest('.score-form');if(!form)return;
+    event.preventDefault();
+    const ar=form.elements.aScore.value,br=form.elements.bScore.value,a=Number(ar),b=Number(br),ko=form.dataset.knockout==='true';
+    if(ar===''||br===''||!Number.isInteger(a)||!Number.isInteger(b)||a<0||b<0||a>99||b>99){$('notice').textContent='Enter whole-number scores from 0 to 99.';return;}
+    const penalty=form.elements.penaltyWinner?.value||'';
+    if(ko&&a===b&&!penalty){$('notice').textContent='The knockout score is level. Select the penalty winner.';return;}
+    const id=form.dataset.score;
+    if(ko)state.knockoutResults[id]={aScore:a,bScore:b,penaltyWinner:a===b?penalty:null};
+    else state.results[id]={aScore:a,bScore:b};
+    persist();render();$('notice').textContent='Score saved.';
+  }
+
+  $('save-players').addEventListener('click',savePlayers);
+  $('draw-button').addEventListener('click',drawTournament);
+  $('reset-button').addEventListener('click',resetBracket);
+  $('matchdays').addEventListener('submit',handleSubmit);
+  $('knockout-rounds').addEventListener('submit',handleSubmit);
+  loadState();render();setInterval(updateClock,60000);
+})();
+</script>
 </body>
 </html>
