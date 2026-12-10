@@ -1,0 +1,489 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101914">
+  <title>eFootball Tournament Hub</title>
+  <style>
+    :root {
+      --bg: #101914;
+      --panel: #18231d;
+      --panel-2: #202e26;
+      --line: #34483b;
+      --text: #f2f6f0;
+      --muted: #a9b8ac;
+      --lime: #c7f36b;
+      --gold: #f0c66a;
+      --red: #f08c84;
+      --green: #8dd5a2;
+      --radius: 18px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: radial-gradient(ellipse at 90% 0%, rgba(137,187,90,.12), transparent 34%), var(--bg);
+      color: var(--text);
+      font: 15px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    .shell { max-width: 1180px; margin: 0 auto; padding: 26px 20px 56px; }
+    header { display:flex; justify-content:space-between; align-items:center; gap:18px; margin-bottom:28px; }
+    .brand { display:flex; align-items:center; gap:13px; min-width:0; }
+    .brand-mark { width:44px; height:44px; border-radius:14px; display:grid; place-items:center; background:var(--lime); color:#172116; font-weight:1000; font-size:18px; letter-spacing:-1px; }
+    .eyebrow { color:var(--lime); text-transform:uppercase; letter-spacing:.19em; font-size:10px; font-weight:900; }
+    h1 { margin:1px 0 0; font-size:clamp(20px,4vw,29px); line-height:1.12; letter-spacing:-.04em; }
+    .live-pill { display:flex; align-items:center; gap:8px; border:1px solid var(--line); border-radius:999px; padding:8px 12px; color:var(--muted); font-size:12px; white-space:nowrap; }
+    .live-dot { width:7px; height:7px; background:var(--green); border-radius:50%; box-shadow:0 0 0 4px rgba(141,213,162,.1); }
+    .hero { display:grid; grid-template-columns:1.4fr .6fr; gap:16px; margin-bottom:18px; }
+    .hero-main { position:relative; overflow:hidden; min-height:190px; padding:28px; border:1px solid #405743; border-radius:24px; background:linear-gradient(115deg, #263b2d, #1a2a20 68%, #263c2a); }
+    .hero-main:after { content:"⚽"; position:absolute; right:5%; bottom:-53px; font-size:190px; opacity:.075; transform:rotate(-18deg); pointer-events:none; }
+    .hero-main h2 { max-width:560px; margin:8px 0 10px; font-size:clamp(28px,5vw,44px); line-height:1.02; letter-spacing:-.055em; }
+    .hero-main p { max-width:550px; color:#c0cec1; margin:0; }
+    .hero-side { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+    .stat { border:1px solid var(--line); background:var(--panel); border-radius:20px; padding:19px; display:flex; flex-direction:column; justify-content:space-between; min-height:90px; }
+    .stat span { color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:.1em; font-weight:800; }
+    .stat strong { font-size:31px; letter-spacing:-.05em; line-height:1.1; }
+    .layout { display:grid; grid-template-columns:320px minmax(0,1fr); gap:18px; align-items:start; }
+    .panel { border:1px solid var(--line); background:rgba(24,35,29,.92); border-radius:var(--radius); padding:20px; min-width:0; }
+    .panel-head { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:14px; }
+    .panel h3 { margin:0; font-size:16px; letter-spacing:-.02em; }
+    .subtle { color:var(--muted); font-size:12px; }
+    textarea, input, select { width:100%; border:1px solid #425747; background:#111b15; border-radius:10px; color:var(--text); padding:11px 12px; font:inherit; outline:none; }
+    textarea { min-height:250px; resize:vertical; line-height:1.65; }
+    textarea:focus, input:focus, select:focus { border-color:var(--lime); box-shadow:0 0 0 3px rgba(199,243,107,.12); }
+    button { border:0; border-radius:11px; min-height:42px; padding:10px 14px; font:700 13px/1.2 system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; cursor:pointer; transition:transform .12s ease, filter .12s ease; }
+    button:active { transform:scale(.98); }
+    button:focus-visible { outline:3px solid rgba(199,243,107,.6); outline-offset:2px; }
+    .primary { background:var(--lime); color:#172116; }
+    .secondary { background:#293b2f; color:var(--text); border:1px solid #405646; }
+    .quiet { background:transparent; border:1px solid var(--line); color:var(--muted); }
+    .danger { color:#ffc0ba; border:1px solid #744541; background:#382422; }
+    .full { width:100%; }
+    .button-row { display:flex; gap:9px; margin-top:12px; }
+    .button-row > * { flex:1; }
+    .hint { margin:12px 0 0; color:var(--muted); font-size:11px; }
+    .section-title { display:flex; align-items:flex-end; justify-content:space-between; gap:12px; margin:4px 0 14px; }
+    .section-title h2 { margin:0; font-size:22px; letter-spacing:-.04em; }
+    .section-title p { margin:3px 0 0; color:var(--muted); font-size:12px; }
+    .rounds { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+    .round { border:1px solid var(--line); background:rgba(24,35,29,.72); border-radius:17px; padding:14px; min-width:0; }
+    .round-head { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:11px; }
+    .round-head h3 { margin:0; font-size:13px; }
+    .round-tag { color:var(--muted); font-size:10px; font-weight:800; text-transform:uppercase; letter-spacing:.08em; }
+    .match { border:1px solid #34483b; background:#111b15; border-radius:13px; padding:11px; margin-top:9px; }
+    .match:first-of-type { margin-top:0; }
+    .match-top { display:flex; justify-content:space-between; gap:8px; align-items:center; margin-bottom:8px; }
+    .match-label { color:var(--muted); font-size:10px; font-weight:800; text-transform:uppercase; letter-spacing:.08em; }
+    .status { font-size:10px; color:var(--muted); }
+    .status.done { color:var(--green); }
+    .status.bye { color:var(--gold); }
+    .team-line { display:flex; align-items:center; gap:8px; min-height:27px; }
+    .team-name { flex:1; min-width:0; overflow-wrap:anywhere; font-size:13px; font-weight:700; }
+    .team-name.placeholder { color:#708176; font-weight:500; font-style:italic; }
+    .score { color:var(--lime); font-size:13px; font-weight:900; min-width:18px; text-align:right; }
+    .divider { border-top:1px solid #293a2e; margin:4px 0; }
+    .score-form { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px; }
+    .score-form label { display:block; color:var(--muted); font-size:10px; margin-bottom:4px; }
+    .score-form input { padding:8px; min-height:37px; text-align:center; }
+    .score-form .penalty-wrap, .score-form button { grid-column:1/-1; }
+    .score-form .penalty-wrap { display:none; }
+    .score-form .penalty-wrap.show { display:block; }
+    .score-form select { min-height:38px; padding:7px; }
+    .score-form button { min-height:36px; }
+    .empty-state { border:1px dashed #425747; border-radius:14px; padding:22px; color:var(--muted); text-align:center; font-size:13px; grid-column:1/-1; }
+    .champion { display:none; padding:19px; margin-top:14px; border-radius:17px; border:1px solid #8d753b; background:linear-gradient(110deg,rgba(240,198,106,.16),rgba(240,198,106,.04)); }
+    .champion.show { display:flex; align-items:center; gap:14px; }
+    .trophy { width:46px; height:46px; flex:0 0 46px; display:grid; place-items:center; background:rgba(240,198,106,.16); border-radius:14px; font-size:24px; }
+    .champion small { display:block; color:var(--gold); text-transform:uppercase; letter-spacing:.13em; font-weight:900; font-size:10px; }
+    .champion strong { display:block; font-size:20px; letter-spacing:-.03em; }
+    .champion span { color:var(--muted); font-size:11px; }
+    .standings { margin-top:18px; }
+    .table-wrap { width:100%; overflow-x:auto; border:1px solid #293a2e; border-radius:12px; }
+    .standings-table { width:100%; border-collapse:collapse; min-width:650px; font-size:12px; }
+    .standings-table th, .standings-table td { padding:10px 9px; border-bottom:1px solid #293a2e; text-align:center; white-space:nowrap; }
+    .standings-table th { color:var(--muted); background:#111b15; font-size:10px; text-transform:uppercase; letter-spacing:.07em; }
+    .standings-table th:nth-child(2), .standings-table td:nth-child(2) { text-align:left; }
+    .standings-table tbody tr:last-child td { border-bottom:0; }
+    .standings-table tbody tr:first-child td:first-child { color:var(--gold); font-weight:900; }
+    .standings-table .player-cell { font-weight:800; }
+    .standings-table .points-cell { color:var(--lime); font-weight:900; }
+    .table-note { margin:9px 0 0; color:var(--muted); font-size:11px; }
+    .results { margin-top:18px; }
+    .results-list { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+    .result-row { display:flex; justify-content:space-between; gap:12px; padding:10px 12px; border-radius:10px; background:#111b15; border:1px solid #293a2e; font-size:12px; }
+    .result-row span:first-child { min-width:0; overflow-wrap:anywhere; }
+    .result-row strong { color:var(--lime); white-space:nowrap; }
+    .notice { min-height:19px; color:var(--gold); font-size:11px; margin-top:10px; }
+    footer { display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px; color:#748579; font-size:11px; margin-top:22px; }
+    @media (max-width:900px) { .layout { grid-template-columns:1fr; } .roster-panel { order:0; } .tournament-panel { order:1; } .hero { grid-template-columns:1fr; } .hero-side { grid-template-columns:repeat(4,1fr); } }
+    @media (max-width:620px) { .shell { padding:18px 12px 38px; } header { margin-bottom:18px; } .live-pill { font-size:0; padding:10px; } .hero-main { padding:22px; } .hero-side { grid-template-columns:repeat(2,1fr); } .stat { min-height:77px; padding:13px; } .stat strong { font-size:25px; } .rounds { grid-template-columns:1fr; } .panel { padding:15px; } .results-list { grid-template-columns:1fr; } .section-title { align-items:flex-start; flex-direction:column; } }
+    @media (prefers-reduced-motion: reduce) { *,*::before,*::after { transition:none !important; scroll-behavior:auto !important; } }
+  </style>
+</head>
+<body>
+  <main class="shell" id="tournament-app">
+    <header>
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">eF</div>
+        <div><div class="eyebrow">Matchday management</div><h1>eFootball Tournament Hub</h1></div>
+      </div>
+      <div class="live-pill"><span class="live-dot"></span><span id="save-status">Saved on this device</span></div>
+    </header>
+
+    <section class="hero" aria-label="Tournament overview">
+      <div class="hero-main">
+        <div class="eyebrow">The road to the trophy</div>
+        <h2>One bracket.<br>One champion.</h2>
+        <p>Randomise the draw, play your fixtures, enter the scores and watch the knockout bracket update automatically.</p>
+      </div>
+      <div class="hero-side">
+        <div class="stat"><span>Players</span><strong id="player-count">11</strong></div>
+        <div class="stat"><span>Matches played</span><strong id="played-count">0</strong></div>
+        <div class="stat"><span>To the final</span><strong id="remaining-count">10</strong></div>
+        <div class="stat"><span>Status</span><strong id="tournament-status" style="font-size:18px">Not drawn</strong></div>
+      </div>
+    </section>
+
+    <div class="layout">
+      <aside class="panel roster-panel">
+        <div class="panel-head"><h3>🏟️ Player list</h3><span class="subtle" id="roster-caption">11 entrants</span></div>
+        <label class="subtle" for="players-input">Add or edit players — one name per line</label>
+        <textarea id="players-input" spellcheck="false" aria-label="Tournament players"></textarea>
+        <div class="button-row"><button class="secondary" id="save-players" type="button">Save player list</button></div>
+        <p class="hint">Names are kept exactly as entered. Duplicate names are automatically removed.</p>
+        <div class="button-row"><button class="primary full" id="draw-button" type="button">🎲 Randomise tournament draw</button></div>
+        <div class="button-row"><button class="quiet full" id="reset-button" type="button">Reset bracket</button></div>
+        <div class="notice" id="notice" role="status" aria-live="polite"></div>
+        <p class="hint">The random draw locks each player into one fixture per round. Nobody can be assigned to a second opponent in the same round. A new opponent is assigned only when the player advances to the next round.</p>
+      </aside>
+
+      <section class="tournament-panel" aria-label="Tournament bracket">
+        <div class="section-title">
+          <div><h2>Knockout bracket</h2><p id="bracket-caption">Save your player list, then randomise the draw.</p></div>
+          <span class="round-tag">Single elimination</span>
+        </div>
+        <div id="rounds" class="rounds">
+          <div class="empty-state">Your fixtures will appear here after the random draw.</div>
+        </div>
+        <div class="champion" id="champion" aria-live="polite">
+          <div class="trophy" aria-hidden="true">🏆</div>
+          <div><small>Tournament champion</small><strong id="champion-name"></strong><span>Congratulations on winning the eFootball tournament.</span></div>
+        </div>
+        <section class="panel standings">
+          <div class="panel-head"><h3>🏅 Player rankings</h3><span class="subtle" id="standings-caption">Ranked by points</span></div>
+          <div class="table-wrap">
+            <table class="standings-table" aria-label="Tournament player rankings">
+              <thead><tr><th scope="col">Rank</th><th scope="col">Player</th><th scope="col">MP</th><th scope="col">W</th><th scope="col">D</th><th scope="col">L</th><th scope="col">GF</th><th scope="col">GA</th><th scope="col">GD</th><th scope="col">Pts</th></tr></thead>
+              <tbody id="standings-body"><tr><td colspan="10">Rankings will appear here.</td></tr></tbody>
+            </table>
+          </div>
+          <p class="table-note">MP = matches played · GF = goals for · GA = goals against · GD = goal difference. Win = 3 points; loss = 0. A level score decided on penalties counts as a win for the penalty winner.</p>
+        </section>
+        <section class="panel results">
+          <div class="panel-head"><h3>📋 Completed results</h3><span class="subtle" id="results-caption">No matches yet</span></div>
+          <div class="results-list" id="results-list"><div class="subtle">Results will appear here as you enter scores.</div></div>
+        </section>
+      </section>
+    </div>
+    <footer><span>eFootball Tournament Hub · Knockout mode</span><span>Fixtures lock by round · scores and rankings save in this browser.</span></footer>
+  </main>
+
+  <script>
+    (() => {
+      const STORAGE_KEY = 'efootball-tournament-hub-v1';
+      const DEFAULT_PLAYERS = ['Lafleur','jabir','prince','Mr legebere','Mr barry','Dayo','David','Avid','Niyi','Micheal','SOD'];
+      const ROUND_NAMES = ['Round of 16','Quarter-finals','Semi-finals','Final'];
+      const $ = (id) => document.getElementById(id);
+      let state = { players: [...DEFAULT_PLAYERS], slots: null, results: {} };
+
+      function loadState() {
+        try {
+          const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+          if (saved && Array.isArray(saved.players) && saved.results && typeof saved.results === 'object') {
+            state.players = cleanNames(saved.players);
+            state.slots = Array.isArray(saved.slots) && saved.slots.length === 16 ? saved.slots : null;
+            state.results = saved.results;
+          }
+        } catch (_) { /* A fresh tournament will be used if saved data is unavailable. */ }
+      }
+      function persist() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+          $('save-status').textContent = 'Saved just now';
+        } catch (_) {
+          $('save-status').textContent = 'Browser storage unavailable';
+        }
+      }
+      function cleanNames(names) {
+        const seen = new Set();
+        return names.map(n => String(n).trim()).filter(n => {
+          if (!n) return false;
+          const key = n.toLocaleLowerCase();
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+      }
+      function escapeHTML(value) {
+        return String(value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+      }
+      function shuffle(items) {
+        const out = [...items];
+        for (let i = out.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [out[i], out[j]] = [out[j], out[i]];
+        }
+        return out;
+      }
+      function matchId(round, index) { return `r${round}-m${index}`; }
+      function getMatch(round, index) {
+        let a, b;
+        if (round === 0) {
+          a = state.slots[index * 2] || null;
+          b = state.slots[index * 2 + 1] || null;
+        } else {
+          a = getWinner(round - 1, index * 2);
+          b = getWinner(round - 1, index * 2 + 1);
+        }
+        const result = state.results[matchId(round, index)] || null;
+        return { a, b, result };
+      }
+      function getWinner(round, index) {
+        const m = getMatch(round, index);
+        if (m.a && !m.b) return m.a;
+        if (!m.a && m.b) return m.b;
+        if (!m.a || !m.b || !m.result) return null;
+        if (m.result.aScore > m.result.bScore) return m.a;
+        if (m.result.bScore > m.result.aScore) return m.b;
+        if (m.result.penaltyWinner === 'a') return m.a;
+        if (m.result.penaltyWinner === 'b') return m.b;
+        return null;
+      }
+      function isPlayed(m) {
+        return !!(m.a && m.b && m.result && (m.result.aScore !== m.result.bScore || m.result.penaltyWinner));
+      }
+      function renderMatch(round, index) {
+        const m = getMatch(round, index);
+        const id = matchId(round, index);
+        const winner = getWinner(round, index);
+        const bye = (m.a && !m.b) || (!m.a && m.b);
+        const played = isPlayed(m);
+        let status = 'Waiting';
+        let statusClass = '';
+        if (bye) { status = 'BYE · advanced'; statusClass = 'bye'; }
+        else if (played) { status = 'Completed'; statusClass = 'done'; }
+        else if (m.a && m.b) status = 'Ready to play';
+        const team = (name, side) => {
+          const has = !!name;
+          const score = played ? (side === 'a' ? m.result.aScore : m.result.bScore) : '';
+          const winnerClass = played && winner === name ? ' style="color:var(--lime)"' : '';
+          return `<div class="team-line"><span class="team-name ${has ? '' : 'placeholder'}"${winnerClass}>${has ? escapeHTML(name) : 'Awaiting player'}</span><span class="score">${score}</span></div>`;
+        };
+        let form = '';
+        if (m.a && m.b) {
+          const aVal = m.result ? m.result.aScore : '';
+          const bVal = m.result ? m.result.bScore : '';
+          const tied = m.result && m.result.aScore === m.result.bScore;
+          const penaltyVal = m.result?.penaltyWinner || '';
+          form = `<form class="score-form" data-match="${id}">
+            <div><label for="${id}-a">${escapeHTML(m.a)} score</label><input id="${id}-a" name="aScore" type="number" min="0" max="99" step="1" inputmode="numeric" value="${aVal}" required></div>
+            <div><label for="${id}-b">${escapeHTML(m.b)} score</label><input id="${id}-b" name="bScore" type="number" min="0" max="99" step="1" inputmode="numeric" value="${bVal}" required></div>
+            <div class="penalty-wrap ${tied ? 'show' : ''}"><label for="${id}-penalty">Match is level — who won on penalties?</label><select id="${id}-penalty" name="penaltyWinner"><option value="">Choose winner</option><option value="a" ${penaltyVal === 'a' ? 'selected' : ''}>${escapeHTML(m.a)}</option><option value="b" ${penaltyVal === 'b' ? 'selected' : ''}>${escapeHTML(m.b)}</option></select></div>
+            <button class="secondary" type="submit">${played ? 'Update final score' : 'Submit final score'}</button>
+          </form>`;
+        }
+        return `<article class="match"><div class="match-top"><span class="match-label">Match ${index + 1}</span><span class="status ${statusClass}">${status}</span></div>${team(m.a,'a')}<div class="divider"></div>${team(m.b,'b')}${form}</article>`;
+      }
+      function buildStandings() {
+        const rows = new Map(state.players.map(name => [name, {
+          name, played: 0, wins: 0, draws: 0, losses: 0,
+          goalsFor: 0, goalsAgainst: 0, points: 0
+        }]));
+        if (state.slots) {
+          for (let round = 0; round < ROUND_NAMES.length; round++) {
+            const matchCount = 8 / Math.pow(2, round);
+            for (let index = 0; index < matchCount; index++) {
+              const match = getMatch(round, index);
+              if (!isPlayed(match)) continue;
+              const a = rows.get(match.a), b = rows.get(match.b);
+              if (!a || !b) continue;
+              const aScore = match.result.aScore;
+              const bScore = match.result.bScore;
+              a.played++; b.played++;
+              a.goalsFor += aScore; a.goalsAgainst += bScore;
+              b.goalsFor += bScore; b.goalsAgainst += aScore;
+              if (aScore > bScore || (aScore === bScore && match.result.penaltyWinner === 'a')) {
+                a.wins++; a.points += 3; b.losses++;
+              } else if (bScore > aScore || (aScore === bScore && match.result.penaltyWinner === 'b')) {
+                b.wins++; b.points += 3; a.losses++;
+              } else {
+                // A completed knockout tie should have a penalty winner, but
+                // retain a fair draw record if older saved data lacks one.
+                a.draws++; b.draws++; a.points++; b.points++;
+              }
+            }
+          }
+        }
+        return [...rows.values()].map(row => ({ ...row, goalDifference: row.goalsFor - row.goalsAgainst }))
+          .sort((a, b) => b.points - a.points || b.goalDifference - a.goalDifference || b.goalsFor - a.goalsFor || b.wins - a.wins || a.name.localeCompare(b.name));
+      }
+      function renderStandings() {
+        const standings = buildStandings();
+        $('standings-body').innerHTML = standings.map((row, index) => `
+          <tr>
+            <td>${index + 1}</td>
+            <td class="player-cell">${escapeHTML(row.name)}</td>
+            <td>${row.played}</td><td>${row.wins}</td><td>${row.draws}</td><td>${row.losses}</td>
+            <td>${row.goalsFor}</td><td>${row.goalsAgainst}</td><td>${row.goalDifference > 0 ? '+' : ''}${row.goalDifference}</td>
+            <td class="points-cell">${row.points}</td>
+          </tr>`).join('');
+        $('standings-caption').textContent = `${standings.length} player${standings.length === 1 ? '' : 's'} · points, goal difference, goals for`;
+      }
+      function render() {
+        $('players-input').value = state.players.join('\n');
+        $('player-count').textContent = state.players.length;
+        $('roster-caption').textContent = `${state.players.length} entrant${state.players.length === 1 ? '' : 's'}`;
+        $('rounds').innerHTML = '';
+        const allMatches = [];
+        let playedCount = 0;
+        if (state.slots) {
+          ROUND_NAMES.forEach((name, round) => {
+            const count = 8 / Math.pow(2, round);
+            let matchesHTML = '';
+            for (let i = 0; i < count; i++) {
+              const match = getMatch(round, i);
+              if (isPlayed(match)) playedCount++;
+              allMatches.push({ round, index: i, match });
+              matchesHTML += renderMatch(round, i);
+            }
+            const section = document.createElement('section');
+            section.className = 'round';
+            section.innerHTML = `<div class="round-head"><h3>${name}</h3><span class="round-tag">${count} ${count === 1 ? 'match' : 'matches'}</span></div>${matchesHTML}`;
+            $('rounds').appendChild(section);
+          });
+          $('bracket-caption').textContent = `${state.players.length} players · random draw complete · enter scores to advance winners.`;
+        } else {
+          $('rounds').innerHTML = '<div class="empty-state">Your fixtures will appear here after the random draw.</div>';
+          $('bracket-caption').textContent = 'Save your player list, then randomise the draw.';
+        }
+        const finalWinner = state.slots ? getWinner(3, 0) : null;
+        $('champion').classList.toggle('show', !!finalWinner);
+        $('champion-name').textContent = finalWinner || '';
+        const totalPossible = Math.max(0, state.players.length - 1);
+        $('played-count').textContent = playedCount;
+        $('remaining-count').textContent = Math.max(0, totalPossible - playedCount);
+        $('tournament-status').textContent = !state.slots ? 'Not drawn' : finalWinner ? 'Complete' : playedCount ? 'In play' : 'Ready';
+        $('tournament-status').style.fontSize = '18px';
+        renderStandings();
+        const completed = allMatches.filter(x => isPlayed(x.match));
+        $('results-caption').textContent = completed.length ? `${completed.length} result${completed.length === 1 ? '' : 's'}` : 'No matches yet';
+        $('results-list').innerHTML = completed.length ? completed.map(({round,index,match}) => {
+          const a = match.result.aScore, b = match.result.bScore;
+          const penalty = a === b ? ` · pens: ${match.result.penaltyWinner === 'a' ? escapeHTML(match.a) : escapeHTML(match.b)}` : '';
+          return `<div class="result-row"><span>${escapeHTML(match.a)} vs ${escapeHTML(match.b)} <span class="subtle">· ${ROUND_NAMES[round]}</span></span><strong>${a} - ${b}${penalty}</strong></div>`;
+        }).join('') : '<div class="subtle">Results will appear here as you enter scores.</div>';
+      }
+      function savePlayers() {
+        const names = cleanNames($('players-input').value.split(/\r?\n/));
+        if (names.length < 2) {
+          $('notice').textContent = 'Add at least two different players to create a tournament.';
+          return;
+        }
+        if (state.slots && !confirm('Changing the player list will clear the current bracket and all match results. Continue?')) return;
+        state.players = names;
+        state.slots = null;
+        state.results = {};
+        persist(); render();
+        $('notice').textContent = `${names.length} players saved. Randomise the draw when you are ready.`;
+      }
+      function drawTournament() {
+        const typedNames = cleanNames($('players-input').value.split(/\r?\n/));
+        if (typedNames.length < 2) {
+          $('notice').textContent = 'Add at least two different players before drawing the tournament.';
+          return;
+        }
+        if (state.slots && !confirm('Create a new random draw? This will clear all current match results.')) return;
+        state.players = typedNames;
+        const entrants = shuffle(typedNames);
+        const fullMatches = Math.max(0, entrants.length - 8);
+        const byeMatches = Math.min(entrants.length, 8) - fullMatches;
+        const emptyMatches = 8 - fullMatches - byeMatches;
+        const matchTypes = shuffle([
+          ...Array(fullMatches).fill('full'),
+          ...Array(byeMatches).fill('bye'),
+          ...Array(emptyMatches).fill('empty')
+        ]);
+        const slots = [];
+        let cursor = 0;
+        matchTypes.forEach(type => {
+          if (type === 'full') {
+            const pair = [entrants[cursor++], entrants[cursor++]];
+            slots.push(...(Math.random() < 0.5 ? pair : pair.reverse()));
+          } else if (type === 'bye') {
+            const pair = [entrants[cursor++], null];
+            slots.push(...(Math.random() < 0.5 ? pair : pair.reverse()));
+          } else {
+            slots.push(null, null);
+          }
+        });
+        state.slots = slots;
+        state.results = {};
+        persist(); render();
+        $('notice').textContent = `Draw complete: ${typedNames.length} entrants placed. Fixtures are locked for this round; each player appears in one match only.`;
+      }
+      function resetBracket() {
+        if (!state.slots) { $('notice').textContent = 'There is no bracket to reset yet.'; return; }
+        if (!confirm('Reset the bracket and remove all match results? Your player list will be kept.')) return;
+        state.slots = null; state.results = {};
+        persist(); render();
+        $('notice').textContent = 'Bracket reset. Your player list is still saved.';
+      }
+      function clearLaterResults(round) {
+        Object.keys(state.results).forEach(key => {
+          const matchRound = Number(key.match(/^r(\d+)-/ )?.[1]);
+          if (Number.isFinite(matchRound) && matchRound > round) delete state.results[key];
+        });
+      }
+      $('save-players').addEventListener('click', savePlayers);
+      $('draw-button').addEventListener('click', drawTournament);
+      $('reset-button').addEventListener('click', resetBracket);
+      $('rounds').addEventListener('input', (event) => {
+        const form = event.target.closest('.score-form');
+        if (!form) return;
+        const a = form.elements.aScore.value;
+        const b = form.elements.bScore.value;
+        const wrap = form.querySelector('.penalty-wrap');
+        wrap.classList.toggle('show', a !== '' && b !== '' && Number(a) === Number(b));
+      });
+      $('rounds').addEventListener('submit', (event) => {
+        const form = event.target.closest('.score-form');
+        if (!form) return;
+        event.preventDefault();
+        const aRaw = form.elements.aScore.value;
+        const bRaw = form.elements.bScore.value;
+        const a = Number(aRaw), b = Number(bRaw);
+        if (aRaw === '' || bRaw === '' || !Number.isInteger(a) || !Number.isInteger(b) || a < 0 || b < 0 || a > 99 || b > 99) {
+          $('notice').textContent = 'Enter whole-number scores from 0 to 99.';
+          return;
+        }
+        const id = form.dataset.match;
+        const round = Number(id.match(/^r(\d+)/)[1]);
+        const penalty = form.elements.penaltyWinner.value;
+        if (a === b && !penalty) {
+          $('notice').textContent = 'The score is level. Select who won on penalties before saving.';
+          form.querySelector('.penalty-wrap').classList.add('show');
+          return;
+        }
+        const previous = state.results[id];
+        const same = previous && previous.aScore === a && previous.bScore === b && (previous.penaltyWinner || '') === (a === b ? penalty : '');
+        if (!same) clearLaterResults(round);
+        state.results[id] = { aScore: a, bScore: b, penaltyWinner: a === b ? penalty : null };
+        persist(); render();
+        $('notice').textContent = same ? 'Final score saved.' : 'Final score saved — rankings updated and the next-round fixtures refreshed automatically.';
+      });
+      loadState();
+      render();
+    })();
+  </script>
+</body>
+</html>
