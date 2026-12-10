@@ -120,6 +120,8 @@
     .forfeit-form label { display:block; color:var(--muted); font-size:10px; margin-bottom:4px; }
     .forfeit-form select { min-height:38px; padding:7px; }
     .forfeit-form button { min-height:38px; }
+    .host-box { margin-top:16px; padding:14px; border:1px dashed #52613c; border-radius:13px; background:rgba(199,243,107,.05); }
+    .host-box .button-row { margin-top:9px; }
     .forfeit-note { color:var(--gold); font-size:10px; margin-top:7px; }
     footer { display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px; color:#748579; font-size:11px; margin-top:22px; }
     @media (max-width:900px) { .layout { grid-template-columns:1fr; } .roster-panel { order:0; } .tournament-panel { order:1; } .hero { grid-template-columns:1fr; } .hero-side { grid-template-columns:repeat(4,1fr); } }
@@ -158,7 +160,13 @@
         <textarea id="players-input" spellcheck="false" aria-label="Tournament players"></textarea>
         <div class="button-row"><button class="secondary" id="save-players" type="button">Save player list</button></div>
         <p class="hint">Names are kept exactly as entered. Duplicate names are automatically removed.</p>
-        <div class="button-row"><button class="primary full" id="draw-button" type="button">🎲 Randomise tournament draw</button></div>
+        <div class="host-box">
+          <label class="subtle" for="host-pass">🔒 Host passcode</label>
+          <input id="host-pass" type="password" autocomplete="off" spellcheck="false">
+          <div class="button-row"><button class="secondary" id="host-set" type="button">Set passcode</button></div>
+          <p class="hint" id="host-hint"></p>
+        </div>
+        <div class="button-row"><button class="primary full" id="draw-button" type="button">🎲 Randomise tournament draw (host only)</button></div>
         <div class="button-row"><button class="quiet full" id="reset-button" type="button">Reset bracket</button></div>
         <div class="notice" id="notice" role="status" aria-live="polite"></div>
         <p class="hint">The draw creates a balanced round-robin spread over Days 1–5. Each player meets every other player once. The knockout (Day 6 quarter-finals, Day 7 semi-finals and final) stays empty until all league fixtures are settled.</p>
@@ -481,9 +489,61 @@
     persist();render();$('notice').textContent='Score saved.';
   }
 
-  $('save-players').addEventListener('click',savePlayers);
-  $('draw-button').addEventListener('click',drawTournament);
-  $('reset-button').addEventListener('click',resetBracket);
+  // ---- Host passcode: only someone who knows it can draw, reset, or change a drawn schedule ----
+  const HOST_KEY='efootball-host-v1';
+  let hostHash=null;
+  try { hostHash=localStorage.getItem(HOST_KEY); } catch(_) {}
+  async function hashPass(p) {
+    const text='efootball-hub:'+p;
+    if(window.crypto&&crypto.subtle) {
+      const buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));
+      return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('');
+    }
+    let h1=0xdeadbeef,h2=0x41c6ce57; // fallback for browsers without crypto.subtle
+    for(let i=0;i<text.length;i++){const c=text.charCodeAt(i);h1=Math.imul(h1^c,2654435761);h2=Math.imul(h2^c,1597334677);}
+    h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);
+    h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);
+    return 'f'+(4294967296*(2097151&h2)+(h1>>>0)).toString(16);
+  }
+  function updateHostUI() {
+    $('host-set').textContent=hostHash?'Change passcode':'Set passcode';
+    $('host-pass').placeholder=hostHash?'Enter host passcode':'Choose a passcode (4+ characters)';
+    $('host-hint').textContent=hostHash
+      ?'Enter the host passcode, then press Randomise or Reset. Without it, the draw stays locked.'
+      :'No passcode yet. Choose one and press Set passcode. Until then the draw is locked.';
+  }
+  async function checkHost() {
+    const v=$('host-pass').value;
+    if(!hostHash){$('notice').textContent='Set a host passcode first. Only the host can draw.';return false;}
+    if(!v){$('notice').textContent='Enter the host passcode first.';return false;}
+    if(await hashPass(v)!==hostHash){$('notice').textContent='Wrong passcode. Only the host can do this.';return false;}
+    return true;
+  }
+  async function setHostPass() {
+    let next=$('host-pass').value;
+    if(hostHash) {
+      if(!(await checkHost())) return;
+      next=prompt('Enter the NEW host passcode (at least 4 characters):');
+      if(next===null) return;
+    }
+    if(next.length<4){$('notice').textContent='The passcode needs at least 4 characters.';return;}
+    hostHash=await hashPass(next);
+    try { localStorage.setItem(HOST_KEY,hostHash); $('notice').textContent='Host passcode saved.'; }
+    catch(_) { $('notice').textContent='Passcode set for this session only (browser storage unavailable).'; }
+    $('host-pass').value=''; updateHostUI();
+  }
+  async function onDraw()  { if(!(await checkHost()))return; $('host-pass').value=''; drawTournament(); }
+  async function onReset() { if(!(await checkHost()))return; $('host-pass').value=''; resetBracket(); }
+  async function onSavePlayers() {
+    // Saving a new list wipes a drawn schedule, so that part needs the passcode too.
+    if(state.schedule){ if(!(await checkHost()))return; $('host-pass').value=''; }
+    savePlayers();
+  }
+
+  $('save-players').addEventListener('click',onSavePlayers);
+  $('draw-button').addEventListener('click',onDraw);
+  $('reset-button').addEventListener('click',onReset);
+  $('host-set').addEventListener('click',setHostPass);
   $('knockout-rounds').addEventListener('input',e=>{
     const f=e.target.closest('.score-form'), wrap=f&&f.querySelector('.penalty-wrap'); if(!wrap)return;
     const a=f.elements.aScore.value,b=f.elements.bScore.value;
@@ -491,7 +551,7 @@
   });
   $('matchdays').addEventListener('submit',handleSubmit);
   $('knockout-rounds').addEventListener('submit',handleSubmit);
-  loadState();syncPlayersInput();render();setInterval(updateClock,60000);
+  loadState();syncPlayersInput();updateHostUI();render();setInterval(updateClock,60000);
 })();
 </script>
 </body>
